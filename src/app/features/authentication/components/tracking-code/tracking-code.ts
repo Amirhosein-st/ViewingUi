@@ -78,6 +78,14 @@ export class TrackingCode {
         key: 'SubmitImage',
         //isDisabled$: this.disableSubmitButton$,
         onClick: () => this.submit(),
+      },
+      {
+        isGridButton: false,
+        label: 'ورود به سامانه',
+        displayClass: 'w-100',
+        cssClass: `${ActionButtonStyle.header.cssClass.PurpleAdd} w-100`,
+        key: 'GoToLogin',
+        onClick: () => this.router.navigate(['/login']),
       }
     ]
   }

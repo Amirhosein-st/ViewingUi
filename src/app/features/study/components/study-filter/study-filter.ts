@@ -1,14 +1,16 @@
 import {Component, EventEmitter, Output} from '@angular/core';
 import {FormGroup} from '@angular/forms';
-import {BehaviorSubject, of, Subject, takeUntil} from 'rxjs';
+import {BehaviorSubject, finalize, of, Subject, takeUntil} from 'rxjs';
 import {AsyncPipe} from '@angular/common';
 
-import {FormSet} from '@shared/form';
+import {FormBase, FormSet} from '@shared/form';
 import {EnumTools, isEqualTwoObject} from '@shared/utilities';
 import {FormComponent} from '@shared/form/components';
 import {IStudyFilter} from '@study/models';
 import {AttachmentStatusEnum, ModalityEnum} from '@study/enums';
 import {RouteTags} from '@core/enums';
+import {StudyHttp} from '@study/services';
+import {SnackBarAdapterService} from '@shared/services';
 
 @Component({
   selector: 'app-study-filter',
@@ -16,6 +18,7 @@ import {RouteTags} from '@core/enums';
     AsyncPipe,
     FormComponent
   ],
+  providers: [StudyHttp],
   template: `
     <div class="filter-main" [class]="filterToggleValue ? 'd-flex-column' : 'd-flex-row'" #mainFilter>
       <div class="filter-body" [class.open]="filterToggleValue$ | async">
@@ -49,6 +52,8 @@ export class StudyFilter {
   studyFilterFormGroup!: FormGroup;
   studyFormValue!: IStudyFilter;
   enumMap: any = {};
+  selectedServerPartionGuid: string | null = null;
+  updatingStudies = false;
 
   private _filterToggleValue$ = new BehaviorSubject<boolean>(false);
   filterToggleValue$ = this._filterToggleValue$.asObservable();
@@ -59,6 +64,9 @@ export class StudyFilter {
 
   @Output() filteredValueEmitter = new EventEmitter<IStudyFilter>();
   idProperties: string[] = []
+
+  constructor(private studyHttp: StudyHttp,
+              private snackBar: SnackBarAdapterService) {}
 
   get filterToggleValue() {
     return this._filterToggleValue$.getValue();
@@ -76,7 +84,7 @@ export class StudyFilter {
         fields:
           [
             {
-              key: 'serverPartionGUID',
+              key: 'serverPartionGuid',
               label: 'Server Partition',
               controlType: 'autocomplete',
               gridCssClass: 'd-flex-column mt-label-0 without-error',
@@ -164,6 +172,7 @@ export class StudyFilter {
               maxWidth: '182px',
               controlType: 'button',
               onClick: (e) => this.submit(e.value),
+              type: 'button',
               button: {type: 'flat'},
               cssClass: 'btn-success mr-auto',
             }
@@ -176,15 +185,31 @@ export class StudyFilter {
     }*/
   }
 
+  private getUpdateButtonField(): FormBase {
+    return {
+      key: 'update',
+      label: this.updatingStudies ? 'Updating...' : 'Update',
+      gridCssClass: 'd-flex-column mt-label-0 without-error',
+      width: '182px',
+      maxWidth: '182px',
+      controlType: 'button',
+      onClick: () => this.updateLastStudiesOfExternalServer(),
+      type: 'button',
+      isDisabled: this.updatingStudies,
+      button: {type: 'flat'},
+      cssClass: 'btn-primary mr-auto',
+    };
+  }
+
   private submit(obj: any) {
     const result: any = {};
 
     for (const key in obj) {
       if (obj[key] === null || obj[key] === undefined) continue; // فیلتر null/undefined
 
-      if(key == 'serverPartionGUID') {
-        if(obj[key].serverPartionGUID) {
-          result[key] = obj[key].serverPartionGUID
+      if(key == 'serverPartionGuid') {
+        if(obj[key].serverPartionGuid) {
+          result[key] = obj[key].serverPartionGuid
         } else {
           this.studyFilterFormGroup.controls[key].reset();
         }
@@ -214,6 +239,30 @@ export class StudyFilter {
     }
   }
 
+  private updateLastStudiesOfExternalServer() {
+    if(!this.selectedServerPartionGuid) {
+      return;
+    }
+
+    this.updatingStudies = true;
+    this.syncUpdateButton();
+    this.studyHttp.updateLastStudiesOfExternalServer(this.selectedServerPartionGuid, 2).pipe(
+      takeUntil(this.destroy$),
+      finalize(() => {
+        this.updatingStudies = false;
+        this.syncUpdateButton();
+      })
+    ).subscribe({
+      next: () => {
+        this.snackBar.open('Studies updated successfully.', 'success');
+        this.submit(this.studyFilterFormGroup.value);
+      },
+      error: () => {
+        this.snackBar.open('Updating studies encountered an error.', 'error');
+      }
+    });
+  }
+
   private getEnumMap(){
     /*const roleOfUsers = this.studyHttp.getRoleList().pipe(
       catchError(error => of(null))
@@ -225,6 +274,7 @@ export class StudyFilter {
   getForm(form: FormGroup): void {
     this.studyFilterFormGroup = form;
     this.studyFilterFormGroup.valueChanges.pipe(takeUntil(this.destroy$)).subscribe((formValue) => {
+      this.setSelectedServerPartionGuid(formValue?.serverPartionGuid?.serverPartionGuid || null);
       if(!this.studyFormValue) {
         if(this.hasValueForm(formValue)) {
           this.changeValue(formValue)
@@ -237,6 +287,32 @@ export class StudyFilter {
         }
       }
     })
+  }
+
+  private setSelectedServerPartionGuid(serverPartionGuid: string | null) {
+    if(this.selectedServerPartionGuid == serverPartionGuid) {
+      return;
+    }
+    this.selectedServerPartionGuid = serverPartionGuid;
+    this.syncUpdateButton();
+  }
+
+  private syncUpdateButton() {
+    if(!this.studyFilterFormElements?.length) {
+      return;
+    }
+
+    const fields = this.studyFilterFormElements[0].fields.filter(field => field.key !== 'update');
+    if(this.selectedServerPartionGuid) {
+      fields.push(this.getUpdateButtonField());
+    }
+
+    this.studyFilterFormElements = [
+      {
+        ...this.studyFilterFormElements[0],
+        fields
+      }
+    ];
   }
 
   private hasValueForm(value: any) {

@@ -34,7 +34,7 @@ export interface IStudyGid {
 }
 
 export interface IStudyFilter {
-  serverPartionGUID: string;
+  serverPartionGuid: string;
   patientId: string;
   patientsName: string;
   studyStartDate: string | Date;

@@ -15,6 +15,10 @@ export class StudyHttp {
     return this.httpClient.get(`${this.preUrl}GetPagedList${queryParams}`);
   }
 
+  updateLastStudiesOfExternalServer(serverGuid: string, day = 2) {
+    return this.httpClient.post(`${this.preUrl}UpdateLastStudiesOfExternalServer?serverGuid=${serverGuid}&day=${day}`, {});
+  }
+
   setImagingServiceToStudy(req: ISetImagingServiceToStudy) {
     return this.httpClient.post(`${RouteTags.ReportingStudy}SetImagingServiceToStudy`, req);
   }

@@ -84,6 +84,12 @@
           align-items: center;
           gap: 14px;
 
+          app-action-button {
+            width: 100%;
+            flex-direction: column;
+            gap: 5px;
+          }
+
           .forgot-password {
             color: #518cd4;
             letter-spacing: 1px;
